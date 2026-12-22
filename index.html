@@ -207,10 +207,9 @@ if (TOUCH) document.documentElement.classList.add('touch');
 			<div id="status-notice"></div>
 		</div>
 
-		<script src="pck.js"></script>
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":17341000,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":17808624,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 if (TOUCH) GODOT_CONFIG.canvasResizePolicy = 0; // no celular, quem dimensiona o canvas e o layout() abaixo
 const engine = new Engine(GODOT_CONFIG);
@@ -227,7 +226,7 @@ if (TOUCH) (function () {
 	const down = new Set(); // teclas apertadas agora
 	let racing = false;
 	let rotated = false;
-	let cap = 1.75; // nitidez maxima; o jogo baixa se o celular sofrer
+	let cap = 1.0; // 1.0 no celular: 3x menos pixels que DPR nativo, muito mais liso!
 	let mouse = null; // dedo que esta fazendo papel de mouse
 
 	function key(code, pressed) {
@@ -351,7 +350,7 @@ if (TOUCH) (function () {
 // ---- Musicas do JapaFight: le o zip/apk direto do aparelho, sem carregar o arquivo inteiro na memoria.
 (function () {
 	const $ = (id) => document.getElementById(id);
-	const TRACKS = [['restaurante', 'Restaurante do Japa'], ['sakura', 'Vila das Cerejeiras'], ['neon', 'Avenida Neon'], ['neve', 'Monte Gelado'], ['vulcao', 'Vulcão do Oni'], ['ceu', 'Templo nas Nuvens'], ['praia', 'Praia de Okinawa'], ['bambu', 'Floresta de Bambu'], ['outono', 'Outono em Kyoto'], ['mar', 'Palácio do Mar'], ['matsuri', 'Festival de Verão'], ['dunas', 'Dunas de Tottori'], ['lua', 'Estação Lunar'], ['liberdade', 'Bairro da Liberdade'], ['yokai', 'Vila dos Yokai'], ['gata', 'Reino da Luna']];
+	const TRACKS = [['restaurante', 'Restaurante do Japa'], ['sakura', 'Vila das Cerejeiras'], ['neon', 'Avenida Neon'], ['neve', 'Monte Gelado'], ['vulcao', 'Vulcão do Oni'], ['ceu', 'Templo nas Nuvens'], ['praia', 'Praia de Okinawa'], ['bambu', 'Floresta de Bambu'], ['outono', 'Outono em Kyoto'], ['mar', 'Palácio do Mar'], ['matsuri', 'Festival de Verão'], ['dunas', 'Dunas de Tottori'], ['lua', 'Estação Lunar'], ['liberdade', 'Bairro da Liberdade'], ['yokai', 'Vila dos Yokai'], ['gata', 'Reino da Luna'], ['ilha_bigep', 'Ilha do Big Ep'], ['escola', 'Estrela Sirius'], ['t2093', '2093']];
 	const MIME = { mp3: 'audio/mpeg', ogg: 'audio/ogg', opus: 'audio/ogg', wav: 'audio/wav', flac: 'audio/flac', m4a: 'audio/mp4', aac: 'audio/aac' };
 	const ext = (n) => n.split('.').pop().toLowerCase();
 	const base = (n) => n.replace(/\\/g, '/').split('/').pop();
@@ -549,12 +548,22 @@ if (TOUCH) (function () {
 	for (const t of ['pointerdown', 'pointermove', 'pointerup', 'keydown', 'keyup']) $('music').addEventListener(t, (e) => e.stopPropagation());
 
 	Object.assign(window.JapaKart, {
-		playMusic(id) {
-			const m = saved[id];
-			if (!m) return false;
-			player.currentTime = 0;
-			playBlob(m.blob);
-			return true;
+		playMusic(id, fallbackUrl) {
+			const m = id ? saved[id] : null;
+			if (m) {
+				player.currentTime = 0;
+				playBlob(m.blob);
+				return true;
+			}
+			if (fallbackUrl) {
+				if (url && url.startsWith('blob:')) URL.revokeObjectURL(url);
+				url = fallbackUrl;
+				player.src = fallbackUrl;
+				player.currentTime = 0;
+				player.play().catch(() => {});
+				return true;
+			}
+			return false;
 		},
 		stopMusic: stop,
 		openMusic() { say(''); rows(); $('music').hidden = false; },
@@ -650,16 +659,6 @@ if (TOUCH) (function () {
 		}
 	} else {
 		setStatusMode('progress');
-		const _pre = engine.preloadFile.bind(engine);
-		engine.preloadFile = function (f, p) {
-			if (f === 'index.pck') {
-				const raw = atob(window.JAPA_PCK);
-				const buf = new Uint8Array(raw.length);
-				for (let i = 0; i < raw.length; i++) buf[i] = raw.charCodeAt(i);
-				return _pre(buf.buffer, p);
-			}
-			return _pre(f, p);
-		};
 		engine.startGame({
 			'onProgress': function (current, total) {
 				if (current > 0 && total > 0) {
