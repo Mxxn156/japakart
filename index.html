@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+		<title>JAPA KART - protótipo</title>
+<meta name="claude:search" content="Jogo de kart 3D no navegador, com menu, quatorze karts de poderes diferentes, quatro copas e dezesseis pistas de tema japonês: cerejeiras, cidade neon, neve, vulcão, fundo do mar, lua, bairro na chuva e um reino feito de uma gata laranja e branca. Tem corrida rápida, copa, contra o tempo com fantasma, drift, itens e rivais. Dá para usar músicas próprias. Joga no teclado ou com botões de toque no celular. Low-poly com luz de cinema, feito na Godot.">
+		<style>
+html, body, #canvas {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+body {
+	color: white;
+	background-color: #7d1420;
+	overflow: hidden;
+	touch-action: none;
+}
+
+#canvas {
+	display: block;
+}
+
+#canvas:focus {
+	outline: none;
+}
+
+#status, #status-splash, #status-progress {
+	position: absolute;
+	left: 0;
+	right: 0;
+}
+
+#status, #status-splash {
+	top: 0;
+	bottom: 0;
+}
+
+#status {
+	background-color: #7d1420;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	visibility: hidden;
+}
+
+#status-splash {
+	max-height: 100%;
+	max-width: 100%;
+	margin: auto;
+}
+
+#status-splash.show-image--false {
+	display: none;
+}
+
+#status-splash.fullsize--true {
+	height: 100%;
+	width: 100%;
+	object-fit: contain;
+}
+
+#status-splash.use-filter--false {
+	image-rendering: pixelated;
+}
+
+#status-progress, #status-notice {
+	display: none;
+}
+
+#status-progress {
+	bottom: 10%;
+	width: 50%;
+	margin: 0 auto;
+}
+
+#status-notice {
+	background-color: #5b3943;
+	border-radius: 0.5rem;
+	border: 1px solid #9b3943;
+	color: #e0e0e0;
+	font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif;
+	line-height: 1.3;
+	margin: 0 2rem;
+	overflow: hidden;
+	padding: 1rem;
+	text-align: center;
+	z-index: 1;
+}
+
+/* ---- Celular (so vale quando a tela e de toque) ---- */
+#stage { position: relative; }
+#touch { display: none; }
+.touch, .touch body { height: 100%; overscroll-behavior: none; }
+.touch body {
+	background: #7d1420;
+	position: fixed;
+	inset: 0;
+	-webkit-user-select: none;
+	user-select: none;
+	-webkit-touch-callout: none;
+	-webkit-tap-highlight-color: transparent;
+}
+.touch #stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; }
+.touch #touch { display: block; position: absolute; inset: 0; touch-action: none; font: 800 15px/1.1 system-ui, Roboto, sans-serif; }
+#touch button {
+	display: none;
+	position: absolute;
+	border: 3px solid #fff4dc;
+	border-radius: 18px;
+	background: rgba(29, 16, 18, .55);
+	color: #fff4dc;
+	font: inherit;
+	padding: 0;
+	touch-action: none;
+}
+.racing #touch button { display: block; }
+#touch svg { width: 44%; fill: currentColor; pointer-events: none; vertical-align: middle; }
+#touch .dir { width: 88px; height: 100px; bottom: 16px; }
+#left { left: 16px; }
+#right { left: 114px; }
+#touch .round { border-radius: 50%; }
+#touch #drift { right: 16px; bottom: 16px; width: 116px; height: 116px; font-size: 21px; background: rgba(200, 24, 44, .85); }
+#touch #brake { right: 144px; bottom: 16px; width: 68px; height: 68px; font-size: 13px; }
+#touch #item { right: 16px; bottom: 144px; width: 74px; height: 74px; }
+#touch #power { right: 112px; bottom: 118px; width: 74px; height: 74px; font-size: 14px; }
+#touch #item, #touch #power { opacity: .45; }
+#touch #item.ready { opacity: 1; background: #2f9e44; }
+#touch #power.ready { opacity: 1; background: #ffd23f; color: #1d1012; border-color: #1d1012; }
+#touch .small { height: 42px; padding: 0 13px; border-width: 2px; border-radius: 12px; font-size: 14px; top: 10px; }
+#pause { right: 10px; }
+#turn { right: 88px; }
+#touch button.on { background: #fff4dc !important; color: #1d1012 !important; opacity: 1 !important; }
+/* Musicas */
+#music { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 12px; background: rgba(40, 8, 14, .8); font: 700 15px/1.4 system-ui, Roboto, sans-serif; color: #fff4dc; }
+#music[hidden], #music [hidden] { display: none !important; }
+#music .box { width: min(560px, 100%); max-height: 100%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; box-sizing: border-box; background: #2a0f15; border: 3px solid #1d1012; border-radius: 20px; padding: 18px; }
+#music h2 { margin: 0 0 6px; font-size: 24px; color: #ffd23f; }
+#music p { margin: 0 0 12px; font-weight: 500; }
+#music label.pick, #music .box button { display: flex; align-items: center; justify-content: center; min-height: 48px; box-sizing: border-box; padding: 0 16px; border: 3px solid #1d1012; border-bottom-width: 6px; border-radius: 14px; background: #fff4dc; color: #1d1012; font: inherit; cursor: pointer; }
+#music label.pick { background: #ffd23f; font-size: 17px; margin-bottom: 12px; text-align: center; }
+#music label.pick:focus-within, #music :is(button, select):focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+#music input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; }
+#music .row { display: grid; grid-template-columns: minmax(0, 1fr) 52px; gap: 4px 8px; margin-bottom: 10px; }
+#music .row span { grid-column: 1 / -1; }
+#music select { width: 100%; min-width: 0; min-height: 48px; font: 500 16px system-ui, Roboto, sans-serif; border-radius: 12px; border: 2px solid #1d1012; background: #fff4dc; color: #1d1012; padding: 0 8px; }
+#music .row button { padding: 0; }
+#music .end { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; position: sticky; bottom: -18px; margin: 0 -18px -18px; padding: 10px 18px 16px; background: #2a0f15; }
+#music #msay { min-height: 1.4em; color: #ffd23f; }
+/* Em pe, correndo: jogo em cima, controles embaixo */
+.port #touch button { background: #4e0b14; }
+.port #touch #drift { background: #c8182c; }
+.port #touch .small { top: calc(var(--game) + 10px); }
+.port #touch .dir { width: 22vw; height: 120px; bottom: 26px; }
+.port #left { left: 4vw; }
+.port #right { left: 28vw; }
+.port #touch #brake { right: auto; left: 4vw; width: 46vw; height: 54px; border-radius: 16px; bottom: 160px; font-size: 15px; }
+.port #touch #drift { right: 6vw; width: 34vw; height: 34vw; max-width: 134px; max-height: 134px; bottom: 26px; }
+.port #touch #item { right: 24vw; bottom: calc(min(34vw, 134px) + 40px); width: 72px; height: 72px; }
+.port #touch #power { right: 3vw; bottom: calc(min(34vw, 134px) + 40px); width: 72px; height: 72px; }
+		</style>
+		<script>
+const TOUCH = matchMedia('(pointer: coarse)').matches;
+if (TOUCH) document.documentElement.classList.add('touch');
+		</script>
+		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+
+	</head>
+	<body>
+		<div id="stage">
+		<canvas id="canvas">
+			Your browser does not support the canvas tag.
+		</canvas>
+		<div id="music" hidden>
+			<div class="box" role="dialog" aria-label="Músicas das pistas">
+				<h2>Músicas das pistas</h2>
+				<p>Escolha o JAPAFIGHT.zip ou o JAPAFIGHT.apk (ou músicas soltas em mp3, ogg ou wav). O jogo acha as músicas das stages e guarda só neste aparelho.</p>
+				<label class="pick">Escolher arquivo<input type="file" id="mfile" multiple></label>
+				<p id="msay" role="status"></p>
+				<div id="mrows"></div>
+				<div class="end"><button id="mclose">Voltar</button><button id="msave" hidden>Salvar</button></div>
+			</div>
+		</div>
+		<div id="touch">
+			<button id="left" class="dir" data-k="ArrowLeft" aria-label="Esquerda"><svg viewBox="0 0 10 12"><path d="M10 0v12L0 6z"/></svg></button>
+			<button id="right" class="dir" data-k="ArrowRight" aria-label="Direita"><svg viewBox="0 0 10 12"><path d="M0 0v12l10-6z"/></svg></button>
+			<button id="brake" class="round" data-k="ArrowDown">FREIO</button>
+			<button id="drift" class="round" data-k="Space">DRIFT</button>
+			<button id="item" class="round" data-k="KeyE">ITEM</button>
+			<button id="power" class="round" data-k="KeyQ">PODER</button>
+			<button id="turn" class="small">Deitar tela</button>
+			<button id="pause" class="small">Pausa</button>
+		</div>
+		</div>
+
+		<noscript>
+			Your browser does not support JavaScript.
+		</noscript>
+
+		<div id="status">
+			<img id="status-splash" class="show-image--true fullsize--true use-filter--true" src="index.png" alt="">
+			<progress id="status-progress"></progress>
+			<div id="status-notice"></div>
+		</div>
+
+		<script src="pck.js"></script>
+		<script src="index.js"></script>
+		<script>
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":17341000,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_THREADS_ENABLED = false;
+if (TOUCH) GODOT_CONFIG.canvasResizePolicy = 0; // no celular, quem dimensiona o canvas e o layout() abaixo
+const engine = new Engine(GODOT_CONFIG);
+
+// Ponte com o jogo: a Godot chama setState('menu' | 'corrida') e setReady('10' = item pronto, poder nao).
+// No toque, cada botao vira a tecla que o jogo entende; fora da corrida, o dedo vira o mouse nos menus.
+window.JapaKart = { touch: TOUCH, setState() {}, setReady() {}, setScale() {}, playMusic: () => false, stopMusic() {}, openMusic() {} };
+if (TOUCH) (function () {
+	const $ = (id) => document.getElementById(id);
+	const canvas = $('canvas');
+	const stage = $('stage');
+	const pad = $('touch');
+	const fingers = new Map(); // dedo -> botao
+	const down = new Set(); // teclas apertadas agora
+	let racing = false;
+	let rotated = false;
+	let cap = 1.75; // nitidez maxima; o jogo baixa se o celular sofrer
+	let mouse = null; // dedo que esta fazendo papel de mouse
+
+	function key(code, pressed) {
+		canvas.dispatchEvent(new KeyboardEvent(pressed ? 'keydown' : 'keyup', { code, key: code === 'Space' ? ' ' : code, cancelable: true }));
+	}
+	function sync() {
+		const want = new Set();
+		if (racing) {
+			fingers.forEach((b) => want.add(b.dataset.k));
+			if (!want.has('ArrowDown')) want.add('ArrowUp'); // acelera sozinho
+		}
+		down.forEach((c) => { if (!want.has(c)) { down.delete(c); key(c, false); } });
+		want.forEach((c) => { if (!down.has(c)) { down.add(c); key(c, true); } });
+		document.querySelectorAll('[data-k]').forEach((b) => b.classList.toggle('on', want.has(b.dataset.k)));
+	}
+	function buttonAt(e) {
+		const el = document.elementFromPoint(e.clientX, e.clientY);
+		return el && el.closest('[data-k]');
+	}
+	// Converte o ponto do dedo para o canvas, mesmo com a tela girada por CSS.
+	function sendMouse(type, e) {
+		const r = canvas.getBoundingClientRect();
+		let fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+		if (rotated) [fx, fy] = [fy, 1 - fx];
+		const o = { bubbles: true, cancelable: true, button: 0, buttons: type === 'mouseup' ? 0 : 1, clientX: r.left + fx * r.width, clientY: r.top + fy * r.height };
+		(type === 'mousedown' ? canvas : window).dispatchEvent(new MouseEvent(type, o));
+	}
+	let armado = null; // botao da pagina so vale se o toque COMECOU nele durante a corrida
+	pad.addEventListener('pointerdown', (e) => {
+		armado = racing ? e.target.closest('#turn, #pause') : null;
+		if (!racing) {
+			if (mouse !== null) sendMouse('mouseup', e); // vale sempre o dedo mais novo: um dedo parado nao trava os botoes
+			e.preventDefault();
+			mouse = e.pointerId;
+			sendMouse('mousemove', e);
+			sendMouse('mousedown', e);
+			return;
+		}
+		const b = buttonAt(e);
+		if (b) { e.preventDefault(); fingers.set(e.pointerId, b); sync(); }
+		else if (e.target === pad) { key('Enter', true); setTimeout(() => key('Enter', false), 60); } // pula a abertura
+	});
+	// Da para escorregar o dedo de uma seta para a outra sem soltar.
+	addEventListener('pointermove', (e) => {
+		if (e.pointerId === mouse) { sendMouse('mousemove', e); return; }
+		const was = fingers.get(e.pointerId);
+		if (!was || !was.classList.contains('dir')) return;
+		const b = buttonAt(e);
+		if (b && b !== was && b.classList.contains('dir')) { fingers.set(e.pointerId, b); sync(); }
+	});
+	const lift = (e) => {
+		if (e.pointerId === mouse) { mouse = null; sendMouse('mouseup', e); }
+		if (fingers.delete(e.pointerId)) sync();
+	};
+	addEventListener('pointerup', lift);
+	addEventListener('pointercancel', lift);
+	// Toques nativos nao chegam ao jogo: evita clique em dobro.
+	for (const t of ['mousedown', 'mouseup', 'mousemove']) addEventListener(t, (e) => { if (e.isTrusted && !e.target.closest?.('#music')) e.stopImmediatePropagation(); }, true);
+	addEventListener('contextmenu', (e) => e.preventDefault());
+
+	function tapPause() {
+		key('Escape', true);
+		setTimeout(() => key('Escape', false), 60);
+	}
+	document.addEventListener('visibilitychange', () => {
+		fingers.clear();
+		sync();
+		if (document.hidden && racing) tapPause();
+	});
+	// O jogo solta as teclas quando perde o foco; reenvia as que ainda valem.
+	setInterval(() => { for (const c of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) if (down.has(c)) key(c, true); }, 250);
+	$('pause').addEventListener('click', () => { if (racing && armado === $('pause')) tapPause(); });
+	$('turn').addEventListener('click', async () => {
+		if (armado !== $('turn')) return;
+		if (rotated) { rotated = false; layout(); return; }
+		if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
+		try {
+			await document.documentElement.requestFullscreen();
+			await screen.orientation.lock('landscape');
+		} catch (err) { /* o app pode nao deixar: gira so o jogo */ }
+		setTimeout(() => { rotated = innerHeight > innerWidth; layout(); }, 350);
+	});
+
+	function layout() {
+		const portrait = innerHeight > innerWidth;
+		if (!portrait) rotated = false;
+		const w = rotated ? innerHeight : innerWidth;
+		const h = rotated ? innerWidth : innerHeight;
+		const port = portrait && !rotated;
+		document.documentElement.classList.toggle('port', port);
+		document.documentElement.classList.toggle('racing', racing);
+		stage.style.width = w + 'px';
+		stage.style.height = h + 'px';
+		stage.style.transform = rotated ? 'translateX(' + innerWidth + 'px) rotate(90deg)' : 'none';
+		const gh = port && racing ? Math.round(Math.max(h * 0.4, Math.min(w * 1.1, h - 340))) : h;
+		stage.style.setProperty('--game', gh + 'px');
+		const scale = Math.min(devicePixelRatio || 1, cap);
+		canvas.style.width = w + 'px';
+		canvas.style.height = gh + 'px';
+		const bw = Math.round(w * scale), bh = Math.round(gh * scale);
+		if (canvas.width !== bw || canvas.height !== bh) { canvas.width = bw; canvas.height = bh; }
+		$('turn').textContent = port ? 'Deitar tela' : (rotated ? 'Tela em pé' : 'Tela cheia');
+	}
+	addEventListener('resize', layout);
+	document.addEventListener('fullscreenchange', layout);
+	window.JapaKart.setState = (s) => {
+		racing = s === 'corrida';
+		fingers.clear();
+		if (racing) mouse = null;
+		sync();
+		layout();
+	};
+	window.JapaKart.setScale = (v) => { cap = v; layout(); };
+	window.JapaKart.setReady = (s) => {
+		$('item').classList.toggle('ready', s[0] === '1');
+		$('power').classList.toggle('ready', s[1] === '1');
+	};
+	layout();
+}());
+
+// ---- Musicas do JapaFight: le o zip/apk direto do aparelho, sem carregar o arquivo inteiro na memoria.
+(function () {
+	const $ = (id) => document.getElementById(id);
+	const TRACKS = [['restaurante', 'Restaurante do Japa'], ['sakura', 'Vila das Cerejeiras'], ['neon', 'Avenida Neon'], ['neve', 'Monte Gelado'], ['vulcao', 'Vulcão do Oni'], ['ceu', 'Templo nas Nuvens'], ['praia', 'Praia de Okinawa'], ['bambu', 'Floresta de Bambu'], ['outono', 'Outono em Kyoto'], ['mar', 'Palácio do Mar'], ['matsuri', 'Festival de Verão'], ['dunas', 'Dunas de Tottori'], ['lua', 'Estação Lunar'], ['liberdade', 'Bairro da Liberdade'], ['yokai', 'Vila dos Yokai'], ['gata', 'Reino da Luna']];
+	const MIME = { mp3: 'audio/mpeg', ogg: 'audio/ogg', opus: 'audio/ogg', wav: 'audio/wav', flac: 'audio/flac', m4a: 'audio/mp4', aac: 'audio/aac' };
+	const ext = (n) => n.split('.').pop().toLowerCase();
+	const base = (n) => n.replace(/\\/g, '/').split('/').pop();
+	const say = (t) => { $('msay').textContent = t; };
+	const player = new Audio();
+	player.loop = true;
+	player.volume = 0.5;
+	const saved = {}; // id da pista -> { name, blob }
+	let songs = []; // { label, get(): Promise<Blob> }
+	let url = null;
+
+	// --- guarda no navegador
+	const db = new Promise((ok, no) => {
+		try {
+			const r = indexedDB.open('japakart-musicas', 1);
+			r.onupgradeneeded = () => r.result.createObjectStore('m');
+			r.onsuccess = () => ok(r.result);
+			r.onerror = () => no(r.error);
+		} catch (e) { no(e); }
+	});
+	db.then((d) => {
+		const st = d.transaction('m').objectStore('m');
+		for (const [id] of TRACKS) st.get(id).onsuccess = (e) => { if (e.target.result) saved[id] = e.target.result; };
+	}).catch(() => {});
+	const store = async (id, v) => {
+		const d = await db;
+		await new Promise((ok, no) => {
+			const t = d.transaction('m', 'readwrite');
+			if (v) t.objectStore('m').put(v, id); else t.objectStore('m').delete(id);
+			t.oncomplete = ok;
+			t.onerror = t.onabort = () => no(t.error);
+		});
+	};
+
+	// --- leitor de zip por pedacos
+	async function readZip(blob) {
+		const tail = Math.min(blob.size, 66000);
+		const t = new DataView(await blob.slice(blob.size - tail).arrayBuffer());
+		let e = -1;
+		for (let i = tail - 22; i >= 0; i--) if (t.getUint32(i, true) === 0x06054b50) { e = i; break; }
+		if (e < 0) return null;
+		let size = t.getUint32(e + 12, true), off = t.getUint32(e + 16, true);
+		if (off === 0xffffffff || size === 0xffffffff) { // zip64
+			const l = t.getUint32(e - 20, true) === 0x07064b50 ? Number(t.getBigUint64(e - 12, true)) : -1;
+			if (l < 0) return null;
+			const z = new DataView(await blob.slice(l, l + 56).arrayBuffer());
+			size = Number(z.getBigUint64(40, true));
+			off = Number(z.getBigUint64(48, true));
+		}
+		const cd = new DataView(await blob.slice(off, off + size).arrayBuffer());
+		const utf = new TextDecoder();
+		const out = [];
+		for (let p = 0; p + 46 <= cd.byteLength && cd.getUint32(p, true) === 0x02014b50;) {
+			const nl = cd.getUint16(p + 28, true), xl = cd.getUint16(p + 30, true), cl = cd.getUint16(p + 32, true);
+			const f = { name: utf.decode(new Uint8Array(cd.buffer, p + 46, nl)), method: cd.getUint16(p + 10, true), csize: cd.getUint32(p + 20, true), size: cd.getUint32(p + 24, true), at: cd.getUint32(p + 42, true) };
+			for (let x = p + 46 + nl, end = x + xl; x + 4 <= end;) {
+				const id = cd.getUint16(x, true), len = cd.getUint16(x + 2, true);
+				if (id === 1) {
+					let q = x + 4;
+					for (const k of ['size', 'csize', 'at']) if (f[k] === 0xffffffff) { f[k] = Number(cd.getBigUint64(q, true)); q += 8; }
+				}
+				x += 4 + len;
+			}
+			f.get = async () => {
+				const h = new DataView(await blob.slice(f.at, f.at + 30).arrayBuffer());
+				const s = f.at + 30 + h.getUint16(26, true) + h.getUint16(28, true);
+				const raw = blob.slice(s, s + f.csize);
+				if (f.method === 0) return raw;
+				if (f.method !== 8) throw new Error('compressão não suportada');
+				return new Response(raw.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
+			};
+			if (!f.name.endsWith('/')) out.push(f);
+			p += 46 + nl + xl + cl;
+		}
+		return out;
+	}
+	async function listAll(blob, depth) {
+		const files = await readZip(blob);
+		if (!files) return [];
+		const out = [...files];
+		if (depth > 0) for (const f of files) {
+			if (/\.(zip|obb|jar)$/i.test(f.name) && (f.method === 0 || f.csize < 3e8)) {
+				try { out.push(...await listAll(await f.get(), depth - 1)); } catch (e) { console.warn(f.name, e); }
+			}
+		}
+		return out;
+	}
+	// Le os .def das stages: nome da stage e bgmusic.
+	async function stageSongs(files) {
+		const audio = files.filter((f) => MIME[ext(f.name)] && f.size > 150000);
+		const by = new Map(audio.map((f) => [base(f.name).toLowerCase(), f]));
+		const found = new Map();
+		const defs = files.filter((f) => /(^|[\\/])stages[\\/].*\.def$/i.test(f.name) && f.size < 400000);
+		let k = 0;
+		for (const d of defs) {
+			if (++k % 10 === 0) say('Lendo stages: ' + k + ' de ' + defs.length + '...');
+			try {
+				const t = new TextDecoder('latin1').decode(await (await d.get()).arrayBuffer()).replace(/;.*$/gm, '');
+				const m = t.match(/^\s*bgmusic\s*=\s*(.+?)\s*$/im) || t.match(/^\s*bgm\w*\s*=\s*(.+?)\s*$/im);
+				const f = m && by.get(base(m[1].replace(/"/g, '')).toLowerCase());
+				if (!f || found.has(f)) continue;
+				const nm = (t.match(/^\s*displayname\s*=\s*"?([^"\r\n]+)/im) || t.match(/^\s*name\s*=\s*"?([^"\r\n]+)/im) || [])[1];
+				found.set(f, (nm || base(d.name).replace(/\.def$/i, '')).trim());
+			} catch (e) { console.warn(d.name, e); }
+		}
+		const wrap = (f, label) => ({ label, get: async () => new Blob([await f.get()], { type: MIME[ext(f.name)] }) });
+		const st = [...found].map(([f, n]) => wrap(f, n + ' (' + base(f.name) + ')'));
+		const rest = audio.filter((f) => !found.has(f)).map((f) => wrap(f, base(f.name)));
+		return { list: [...st, ...rest], stages: st.length };
+	}
+
+	function stop() { player.pause(); }
+	function playBlob(b) {
+		if (url) URL.revokeObjectURL(url);
+		url = URL.createObjectURL(b);
+		player.src = url;
+		return player.play().catch((e) => { if (e.name !== 'AbortError') console.warn(e); });
+	}
+	function rows() {
+		$('mrows').replaceChildren(...TRACKS.map(([id, nome], i) => {
+			const r = document.createElement('div');
+			r.className = 'row';
+			const s = document.createElement('span');
+			s.textContent = nome;
+			const sel = document.createElement('select');
+			sel.setAttribute('aria-label', 'Música de ' + nome);
+			sel.dataset.id = id;
+			const add = (v, t) => sel.add(new Option(t, v));
+			if (saved[id]) add('keep', 'Atual: ' + saved[id].name);
+			add('none', 'Música do jogo');
+			songs.forEach((g, k) => add(String(k), g.label));
+			if (songs.length) sel.value = String(i % songs.length);
+			const b = document.createElement('button');
+			b.textContent = '▶';
+			b.setAttribute('aria-label', 'Ouvir música de ' + nome);
+			b.onclick = async () => {
+				const on = b.textContent === '■';
+				stop();
+				$('mrows').querySelectorAll('button').forEach((x) => { x.textContent = '▶'; });
+				if (on || sel.value === 'none') return;
+				b.textContent = '■';
+				try { await playBlob(sel.value === 'keep' ? saved[id].blob : await songs[+sel.value].get()); } catch (e) { say('Não deu para tocar essa música.'); b.textContent = '▶'; }
+			};
+			r.append(s, sel, b);
+			return r;
+		}));
+		$('msave').hidden = !songs.length && !Object.keys(saved).length;
+	}
+	$('mfile').addEventListener('change', async (e) => {
+		const files = [...e.target.files];
+		e.target.value = '';
+		if (!files.length) return;
+		stop();
+		say('Procurando músicas...');
+		try {
+			const loose = files.filter((f) => MIME[ext(f.name)]);
+			const packs = files.filter((f) => !MIME[ext(f.name)]);
+			songs = loose.map((f) => ({ label: f.name, get: async () => new Blob([f], { type: MIME[ext(f.name)] }) }));
+			let st = 0;
+			for (const p of packs) {
+				const q = await stageSongs(await listAll(p, 1));
+				songs.push(...q.list);
+				st += q.stages;
+			}
+			if (!songs.length) say('Não achei mp3, ogg ou wav nesse arquivo.');
+			else say(st ? 'Achei ' + st + ' músicas de stages. Confira e toque em Salvar.' : 'Achei ' + songs.length + ' músicas. Confira e toque em Salvar.');
+		} catch (err) {
+			console.warn(err);
+			say('Não consegui ler esse arquivo.');
+		}
+		rows();
+	});
+	$('msave').addEventListener('click', async () => {
+		stop();
+		$('msave').disabled = true;
+		let bad = 0;
+		for (const sel of $('mrows').querySelectorAll('select')) {
+			const id = sel.dataset.id;
+			if (sel.value === 'keep') continue;
+			try {
+				if (sel.value === 'none') { delete saved[id]; await store(id, null); continue; }
+				say('Salvando ' + sel.parentNode.firstChild.textContent + '...');
+				const g = songs[+sel.value];
+				const raw = await g.get();
+				saved[id] = { name: g.label, blob: new Blob([await raw.arrayBuffer()], { type: raw.type }) };
+				await store(id, saved[id]);
+			} catch (e) { console.warn(e); bad++; }
+		}
+		$('msave').disabled = false;
+		songs = [];
+		rows();
+		say(bad ? 'Salvei, mas ' + bad + ' podem sumir quando fechar o jogo.' : 'Pronto! As músicas já valem na próxima corrida.');
+	});
+	$('mclose').addEventListener('click', () => { stop(); songs = []; $('music').hidden = true; $('canvas').focus(); });
+	for (const t of ['pointerdown', 'pointermove', 'pointerup', 'keydown', 'keyup']) $('music').addEventListener(t, (e) => e.stopPropagation());
+
+	Object.assign(window.JapaKart, {
+		playMusic(id) {
+			const m = saved[id];
+			if (!m) return false;
+			player.currentTime = 0;
+			playBlob(m.blob);
+			return true;
+		},
+		stopMusic: stop,
+		openMusic() { say(''); rows(); $('music').hidden = false; },
+	});
+	document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else if (url && resume) player.play().catch(() => {}); });
+	let resume = false;
+	player.onplay = () => { resume = true; };
+	const st0 = window.JapaKart.stopMusic;
+	window.JapaKart.stopMusic = () => { resume = false; st0(); };
+}());
+
+(function () {
+	const statusOverlay = document.getElementById('status');
+	const statusProgress = document.getElementById('status-progress');
+	const statusNotice = document.getElementById('status-notice');
+
+	let initializing = true;
+	let statusMode = '';
+
+	function setStatusMode(mode) {
+		if (statusMode === mode || !initializing) {
+			return;
+		}
+		if (mode === 'hidden') {
+			statusOverlay.remove();
+			initializing = false;
+			return;
+		}
+		statusOverlay.style.visibility = 'visible';
+		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
+		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
+		statusMode = mode;
+	}
+
+	function setStatusNotice(text) {
+		while (statusNotice.lastChild) {
+			statusNotice.removeChild(statusNotice.lastChild);
+		}
+		const lines = text.split('\n');
+		lines.forEach((line) => {
+			statusNotice.appendChild(document.createTextNode(line));
+			statusNotice.appendChild(document.createElement('br'));
+		});
+	}
+
+	function displayFailureNotice(err) {
+		console.error(err);
+		if (err instanceof Error) {
+			setStatusNotice(err.message);
+		} else if (typeof err === 'string') {
+			setStatusNotice(err);
+		} else {
+			setStatusNotice('An unknown error occurred.');
+		}
+		setStatusMode('notice');
+		initializing = false;
+	}
+
+	const missing = Engine.getMissingFeatures({
+		threads: GODOT_THREADS_ENABLED,
+	});
+
+	if (missing.length !== 0) {
+		if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
+			let serviceWorkerRegistrationPromise;
+			try {
+				serviceWorkerRegistrationPromise = navigator.serviceWorker.getRegistration();
+			} catch (err) {
+				serviceWorkerRegistrationPromise = Promise.reject(new Error('Service worker registration failed.'));
+			}
+			// There's a chance that installing the service worker would fix the issue
+			Promise.race([
+				serviceWorkerRegistrationPromise.then((registration) => {
+					if (registration != null) {
+						return Promise.reject(new Error('Service worker already exists.'));
+					}
+					return registration;
+				}).then(() => engine.installServiceWorker()),
+				// For some reason, `getRegistration()` can stall
+				new Promise((resolve) => {
+					setTimeout(() => resolve(), 2000);
+				}),
+			]).then(() => {
+				// Reload if there was no error.
+				window.location.reload();
+			}).catch((err) => {
+				console.error('Error while registering service worker:', err);
+			});
+		} else {
+			// Display the message as usual
+			const missingMsg = 'Error\nThe following features required to run Godot projects on the Web are missing:\n';
+			displayFailureNotice(missingMsg + missing.join('\n'));
+		}
+	} else {
+		setStatusMode('progress');
+		const _pre = engine.preloadFile.bind(engine);
+		engine.preloadFile = function (f, p) {
+			if (f === 'index.pck') {
+				const raw = atob(window.JAPA_PCK);
+				const buf = new Uint8Array(raw.length);
+				for (let i = 0; i < raw.length; i++) buf[i] = raw.charCodeAt(i);
+				return _pre(buf.buffer, p);
+			}
+			return _pre(f, p);
+		};
+		engine.startGame({
+			'onProgress': function (current, total) {
+				if (current > 0 && total > 0) {
+					statusProgress.value = current;
+					statusProgress.max = total;
+				} else {
+					statusProgress.removeAttribute('value');
+					statusProgress.removeAttribute('max');
+				}
+			},
+		}).then(() => {
+			setStatusMode('hidden');
+		}, displayFailureNotice);
+	}
+}());
+		</script>
+	</body>
+</html>
+
