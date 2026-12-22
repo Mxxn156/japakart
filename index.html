@@ -209,9 +209,16 @@ if (TOUCH) document.documentElement.classList.add('touch');
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":17808624,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":17809232,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 if (TOUCH) GODOT_CONFIG.canvasResizePolicy = 0; // no celular, quem dimensiona o canvas e o layout() abaixo
+else {
+	// No desktop Web, limita DPR efetivo a 1.5 (evita renderizar em 4K em telas Retina/HiDPI)
+	const realDpr = window.devicePixelRatio || 1;
+	if (realDpr > 1.5) {
+		try { Object.defineProperty(window, 'devicePixelRatio', { get: () => 1.5, configurable: true }); } catch (e) {}
+	}
+}
 const engine = new Engine(GODOT_CONFIG);
 
 // Ponte com o jogo: a Godot chama setState('menu' | 'corrida') e setReady('10' = item pronto, poder nao).
@@ -226,7 +233,7 @@ if (TOUCH) (function () {
 	const down = new Set(); // teclas apertadas agora
 	let racing = false;
 	let rotated = false;
-	let cap = 1.0; // 1.0 no celular: 3x menos pixels que DPR nativo, muito mais liso!
+	let cap = 1.25; // 1.25 no celular + FXAA/MSAA 2x: bordas suaves sem pesar a GPU!
 	let mouse = null; // dedo que esta fazendo papel de mouse
 
 	function key(code, pressed) {
