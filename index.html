@@ -554,20 +554,34 @@ if (TOUCH) (function () {
 	$('mclose').addEventListener('click', () => { stop(); songs = []; $('music').hidden = true; $('canvas').focus(); });
 	for (const t of ['pointerdown', 'pointermove', 'pointerup', 'keydown', 'keyup']) $('music').addEventListener(t, (e) => e.stopPropagation());
 
+	let wantPlay = false;
+	const tryPlay = () => {
+		if (!wantPlay || !url) return;
+		const p = player.play();
+		if (p && p.catch) p.catch(() => {});
+	};
+	for (const ev of ['pointerdown', 'touchstart', 'click', 'keydown']) {
+		window.addEventListener(ev, () => {
+			if (wantPlay && player.paused && url) tryPlay();
+		}, { capture: true, passive: true });
+	}
+
 	Object.assign(window.JapaKart, {
 		playMusic(id, fallbackUrl) {
 			const m = id ? saved[id] : null;
 			if (m) {
+				wantPlay = true;
 				player.currentTime = 0;
 				playBlob(m.blob);
 				return true;
 			}
 			if (fallbackUrl) {
+				wantPlay = true;
 				if (url && url.startsWith('blob:')) URL.revokeObjectURL(url);
 				url = fallbackUrl;
 				player.src = fallbackUrl;
 				player.currentTime = 0;
-				player.play().catch(() => {});
+				tryPlay();
 				return true;
 			}
 			return false;
@@ -575,11 +589,11 @@ if (TOUCH) (function () {
 		stopMusic: stop,
 		openMusic() { say(''); rows(); $('music').hidden = false; },
 	});
-	document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else if (url && resume) player.play().catch(() => {}); });
+	document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else if (url && (resume || wantPlay)) tryPlay(); });
 	let resume = false;
 	player.onplay = () => { resume = true; };
 	const st0 = window.JapaKart.stopMusic;
-	window.JapaKart.stopMusic = () => { resume = false; st0(); };
+	window.JapaKart.stopMusic = () => { wantPlay = false; resume = false; st0(); };
 }());
 
 (function () {
