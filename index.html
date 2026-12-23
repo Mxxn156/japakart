@@ -365,6 +365,10 @@ if (TOUCH) (function () {
 	const player = new Audio();
 	player.loop = true;
 	player.volume = 0.5;
+	player.preload = 'auto';
+	player.setAttribute('playsinline', '');
+	player.style.display = 'none';
+	document.body.appendChild(player);
 	const saved = {}; // id da pista -> { name, blob }
 	let songs = []; // { label, get(): Promise<Blob> }
 	let url = null;
@@ -554,16 +558,22 @@ if (TOUCH) (function () {
 	$('mclose').addEventListener('click', () => { stop(); songs = []; $('music').hidden = true; $('canvas').focus(); });
 	for (const t of ['pointerdown', 'pointermove', 'pointerup', 'keydown', 'keyup']) $('music').addEventListener(t, (e) => e.stopPropagation());
 
+	const MUSIC_VER = 'v3';
 	let wantPlay = false;
 	const tryPlay = () => {
 		if (!wantPlay || !url) return;
 		const p = player.play();
-		if (p && p.catch) p.catch(() => {});
+		if (p && p.catch) p.catch((e) => {
+			if (e && e.name !== 'AbortError' && e.name !== 'NotAllowedError') {
+				console.warn('JapaKart audio:', e);
+			}
+		});
 	};
-	for (const ev of ['pointerdown', 'touchstart', 'click', 'keydown']) {
-		window.addEventListener(ev, () => {
-			if (wantPlay && player.paused && url) tryPlay();
-		}, { capture: true, passive: true });
+	const unlockAudio = () => {
+		if (wantPlay && player.paused && url) tryPlay();
+	};
+	for (const ev of ['pointerup', 'touchend', 'click', 'keydown', 'pointerdown', 'touchstart']) {
+		window.addEventListener(ev, unlockAudio, { capture: true, passive: true });
 	}
 
 	Object.assign(window.JapaKart, {
@@ -571,16 +581,20 @@ if (TOUCH) (function () {
 			const m = id ? saved[id] : null;
 			if (m) {
 				wantPlay = true;
-				player.currentTime = 0;
 				playBlob(m.blob);
 				return true;
 			}
 			if (fallbackUrl) {
 				wantPlay = true;
+				const nextUrl = fallbackUrl + (fallbackUrl.includes('?') ? '&' : '?') + MUSIC_VER;
+				if (url === nextUrl) {
+					if (player.paused) tryPlay();
+					return true;
+				}
 				if (url && url.startsWith('blob:')) URL.revokeObjectURL(url);
-				url = fallbackUrl;
-				player.src = fallbackUrl;
-				player.currentTime = 0;
+				url = nextUrl;
+				player.src = nextUrl;
+				player.load();
 				tryPlay();
 				return true;
 			}
